@@ -1,0 +1,19 @@
+import {env} from 'cloudflare:workers';
+import {getChatGPTUser} from '../../chatgpt-auth';
+import {saveRecording,removeRecording,parseAudioRange} from '../../../lib/cloud-assets.js';
+export const dynamic='force-dynamic';
+const json=(value:unknown,status=200)=>Response.json(value,{status,headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
+const sameOrigin=(request:Request)=>request.headers.get('origin')===new URL(request.url).origin;
+export async function GET(request:Request){
+ const user=await getChatGPTUser();if(!user)return json({error:'请先登录'},401);if(!env.DB||!env.BUCKET)return json({error:'云端录音尚未连接'},503);
+ const id=new URL(request.url).searchParams.get('id');if(!id){const list=await env.DB.prepare('SELECT id,mime,bytes,seconds,task_id AS taskId,created_at AS createdAt FROM recordings WHERE user_id=? ORDER BY created_at DESC LIMIT 200').bind(user.userId).all();return json({recordings:list.results});}
+ const row=await env.DB.prepare('SELECT object_key,mime,bytes FROM recordings WHERE user_id=? AND id=?').bind(user.userId,id).first<{object_key:string;mime:string;bytes:number}>();if(!row)return json({error:'此录音不存在'},404);
+ let range;try{range=parseAudioRange(request.headers.get('range'),row.bytes);}catch{return new Response(null,{status:416,headers:{'Content-Range':'bytes */'+row.bytes,'Cache-Control':'no-store'}});}
+ const file=await env.BUCKET.get(row.object_key,range?{range:{offset:range.offset,length:range.length}}:undefined);if(!file)return json({error:'录音暂时无法读取'},404);
+ const headers:Record<string,string>={'Content-Type':row.mime,'Content-Length':String(range?.length??row.bytes),'Accept-Ranges':'bytes','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Content-Disposition':'inline'};if(range)headers['Content-Range']='bytes '+range.offset+'-'+range.end+'/'+row.bytes;
+ return new Response(file.body,{status:range?206:200,headers});
+}
+export async function HEAD(request:Request){const response=await GET(request);return new Response(null,{status:response.status,headers:response.headers});}
+
+export async function POST(request:Request){const user=await getChatGPTUser();if(!user)return json({error:'请先登录'},401);if(!sameOrigin(request))return json({error:'请求来源不匹配'},403);if(!env.DB||!env.BUCKET)return json({error:'云端录音尚未连接'},503);if(!request.headers.get('content-type')?.startsWith('multipart/form-data'))return json({error:'请上传录音文件'},415);try{const reader=request.body?.getReader();if(!reader)return json({error:'没有录音内容'},400);const chunks:Uint8Array[]=[];let size=0;for(;;){const next=await reader.read();if(next.done)break;size+=next.value.byteLength;if(size>8_100_000){await reader.cancel();return json({error:'录音超过 8 MB'},413);}chunks.push(next.value);}const bytes=new Uint8Array(size);let at=0;for(const chunk of chunks){bytes.set(chunk,at);at+=chunk.length;}const form=await new Response(bytes,{headers:{'Content-Type':request.headers.get('content-type')!}}).formData();const file=form.get('audio');if(!(file instanceof File))return json({error:'没有有效音频文件'},400);const result=await saveRecording(env.DB,env.BUCKET,user.userId,file,{seconds:Number(form.get('seconds')),taskId:String(form.get('taskId')??'')});return json(result,201);}catch(e){return json({error:e instanceof Error?e.message:'录音保存失败'},400);}}
+export async function DELETE(request:Request){const user=await getChatGPTUser();if(!user)return json({error:'请先登录'},401);if(!sameOrigin(request))return json({error:'请求来源不匹配'},403);if(!env.DB||!env.BUCKET)return json({error:'云端录音尚未连接'},503);try{await removeRecording(env.DB,env.BUCKET,user.userId,new URL(request.url).searchParams.get('id')??'');return json({removed:true});}catch(e){return json({error:e instanceof Error?e.message:'删除失败'},400);}}

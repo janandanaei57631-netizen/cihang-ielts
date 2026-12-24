@@ -1,0 +1,58 @@
+:root { color-scheme: light; }
+.topbar > .topbar-actions { display: flex; align-items: center; gap: 8px; }
+.theme-toggle svg { width: 18px; height: 18px; flex: none; }
+.theme-toggle .theme-sun { display: none; }
+:root[data-theme="dark"] .theme-toggle .theme-sun { display: block; }
+:root[data-theme="dark"] .theme-toggle .theme-moon { display: none; }
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --ink: #e4ede4;
+  --muted: #acb9a9;
+  --bg: #101b18;
+  --paper: #192823;
+  --line: #35463c;
+  --green: #214d40;
+  --lime: #b8d993;
+  --orange: #eca17c;
+  --soft: #26372b;
+  --shadow: 0 10px 36px #00000020;
+  --theme-accent: #b3d894;
+}
+:root[data-theme="dark"] .sidebar { background: #14211d; }
+:root[data-theme="dark"] nav a:hover:not(.active) { background: var(--soft); }
+:root[data-theme="dark"] nav a.active { background: var(--green); color: #edf4dc; }
+:root[data-theme="dark"] .side-note { background: #25372a; }
+:root[data-theme="dark"] :is(.side-note > span, .local-label, .metric .hint, .feature-source, .week-note p, .word-card .phonetic, .card-bottom > span, .source-mini, .help-list, .dock-caption, .phonetic, .detail-row h3, .source-details, .flash-progress, .rating-buttons small, .loading) { color: var(--muted); }
+:root[data-theme="dark"] :is(.eyebrow, .kicker, .text-link, .speak:hover, .speak .speaker, .search:before, .bar-value, .success, .paragraph-label, .wave) { color: var(--theme-accent); }
+:root[data-theme="dark"] .hero .kicker { color: #b7cf9a; }
+:root[data-theme="dark"] .badge { background: #2b3d2c; color: #b7d79a; }
+:root[data-theme="dark"] .badge.orange { background: #493023; color: #edb995; }
+:root[data-theme="dark"] .badge.muted { background: #2d352e; color: var(--muted); }
+:root[data-theme="dark"] .task .number { border-color: var(--line); color: var(--muted); }
+:root[data-theme="dark"] .task.active .number { border-color: var(--green); color: #fff; }
+:root[data-theme="dark"] :is(input, select, textarea, .chip, .empty, .flash-hidden, .spinner) { border-color: var(--line); }
+:root[data-theme="dark"] :is(input, textarea)::placeholder { color: var(--muted); }
+:root[data-theme="dark"] :is(input[type="checkbox"], input[type="radio"], input[type="range"]) { accent-color: var(--lime); }
+:root[data-theme="dark"] .word-card:hover { border-color: #90b273; }
+:root[data-theme="dark"] :is(.week-note, .practice-card .caution, .close-button, .flash-hidden, .rating-buttons button, .dictation-box, .coverage div, .install-note, .training-notice, .adaptive-strip, .reading-passage, .recorder-panel, .course-training-link) { background: var(--soft); }
+:root[data-theme="dark"] :is(.training-notice, .adaptive-strip, .skill-status, .answer-explanation) { border-color: var(--line); }
+:root[data-theme="dark"] .flash-hidden { color: var(--muted); }
+:root[data-theme="dark"] .rating-buttons button:last-child { background: #354d2c; }
+:root[data-theme="dark"] .answer-explanation blockquote { background: #1e3024; color: #c7d9bb; border-color: #90b273; }
+:root[data-theme="dark"] .bar { background: #91b86d; }
+:root[data-theme="dark"] .speech-dock { background: #192823f5; border-color: var(--line); box-shadow: 0 7px 40px #00000040; }
+:root[data-theme="dark"] .toast { background: #2f5143; }
+:root[data-theme="dark"] dialog { box-shadow: 0 20px 100px #00000066; }
+:root[data-theme="dark"] dialog::backdrop { background: #07120db3; }
+:root[data-theme="dark"] :is(.missing, .cloud-alert, .preview-notice) { background: #40341e; color: #e4c88e; border-color: #695637; }
+:root[data-theme="dark"] .guided-step-list li > span { background: var(--soft); }
+:root[data-theme="dark"] :is(.guided-step-list .current, .guided-course-start, .lesson-direction) { background: #293d28; border-color: #91b86d; }
+:root[data-theme="dark"] .guided-step-list .current > span { background: var(--green); color: #fff; }
+:root[data-theme="dark"] .guided-step-list .done > span { background: #334a2d; color: var(--lime); }
+
+@media (max-width: 650px) {
+  .topbar > .topbar-actions { gap: 4px; }
+  .topbar .theme-toggle { width: 44px; padding: 10px; }
+  :root[data-theme="dark"] .sidebar { background: #14211df5; }
+}

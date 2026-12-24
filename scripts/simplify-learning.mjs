@@ -1,0 +1,80 @@
+import fs from 'node:fs';
+const read=p=>fs.readFileSync(p,'utf8');
+const write=(p,s)=>fs.writeFileSync(p,s,'utf8');
+const replace=(s,from,to)=>{if(!s.includes(from))throw Error('Missing integration target: '+from.slice(0,70));return s.replace(from,to);};
+let a=read('public/app.js');
+a="import {createGuidedHome} from './guided-home.js';\nimport {guidedRoute} from './guided-learning.js';\nimport {chooseVoice,rankVoices,readingRate} from './voice-choice.js';\n"+a;
+a=replace(a,"speechToken=0;","speechToken=0,lastSpoken=null;");
+a=replace(a,"const active=a.dataset.page===page;","const active=a.dataset.page===page||(a.dataset.page==='more'&&['library','practice','settings'].includes(page));");
+a=replace(a,"['today','library','practice','course','progress','settings'].includes(target)","['today','library','practice','course','progress','settings','more'].includes(target)");
+a=replace(a,"else if(page==='progress')renderProgress();else renderSettings();}","else if(page==='progress')renderProgress();else if(page==='more')renderMore();else renderSettings();if(['library','practice','settings'].includes(page))main.insertAdjacentHTML('afterbegin','<div class=\"guided-breadcrumb\"><button class=\"text-link\" data-action=\"nav\" data-target=\"more\">← 更多工具</button></div>');}");
+const todayStart=a.indexOf('async function renderToday(){'),todayEnd=a.indexOf('function matchingWords()',todayStart);
+if(todayStart<0||todayEnd<0)throw Error('Home render missing');
+a=a.slice(0,todayStart)+"async function renderToday(){return guidedHome.render();}\n"+a.slice(todayEnd);
+a=a.replace(/^renderToday=async function\(\)\{.*\};\r?\n/m,'');
+a=replace(a,"function fillVoiceSelect(){","function fillVoiceSelect(){");
+const voiceStart=a.indexOf('function fillVoiceSelect(){'),voiceEnd=a.indexOf('function stopSpeech(){',voiceStart);
+a=a.slice(0,voiceStart)+`function fillVoiceSelect(){const select=$('#voice-select');if(!select)return;const english=rankVoices(voices,state.config.accent);select.innerHTML=\`<option value="">自动优先自然声音</option>\${english.map(v=>\`<option value="\${esc(v.voiceURI)}" \${v.voiceURI===state.config.voiceURI?'selected':''}>\${esc(v.name)} · \${esc(v.lang)}\${v.localService?' · 设备声音':' · 联网声音'}</option>\`).join('')}\`;const actual=chooseVoice(voices,state.config);const hint=$('#voice-quality');if(hint)hint.textContent=actual?'当前将使用：'+actual.name+(/natural|neural|premium|enhanced/i.test(actual.name)?'。这是当前设备标示的高质量声音，效果请试听确认。':'。当前声音可能仍有合成感，可切换其他英语声音试听。'):'正在等待设备提供英语声音；如无声音，请检查设备语音设置。';}\n`+a.slice(voiceEnd);
+a=replace(a,"stopSpeech();refreshVoices();const token=speechToken,chunks=speechChunks(text);let part=0;","stopSpeech();lastSpoken={text,lang};refreshVoices();const token=speechToken,chunks=speechChunks(text);let part=0;");
+const chooseStart=a.indexOf(" const code=lang==='zh'?'zh-CN':state.config.accent,candidates="),chooseEnd=a.indexOf(" $('#speech-text').textContent=text;",chooseStart);
+if(chooseStart<0||chooseEnd<0)throw Error('Voice choice missing');
+a=a.slice(0,chooseStart)+" const code=lang==='zh'?'zh-CN':state.config.accent,voice=chooseVoice(voices,{...state.config,lang});\n"+a.slice(chooseEnd);
+a=replace(a,"u.rate=state.config.rate;","u.rate=readingRate(state.config.rate,state.config.readingMode);");
+a=replace(a,"+' · '+u.rate.toFixed(1)+'×';","+' · '+u.rate.toFixed(1)+'×'+(chunks.length>1?' · '+part+'/'+chunks.length+' 段':'');");
+a=replace(a,'<select id="voice-select"></select></div>','<select id="voice-select"></select><small id="voice-quality"></small></div><div class="field"><label for="reading-mode">播放方式</label><select id="reading-mode"><option value="normal" ${c.readingMode!==\'follow\'?\'selected\':\'\'}>正常听读</option><option value="follow" ${c.readingMode===\'follow\'?\'selected\':\'\'}>慢速跟读</option></select><small>慢速跟读最多 0.8×；正常听读使用下方语速。</small></div>');
+a=replace(a,"fillVoiceSelect();$('#plan-form')","fillVoiceSelect();$('#reading-mode').addEventListener('change',e=>{c.readingMode=e.target.value;save({type:'config',config:{readingMode:c.readingMode}});});$('#plan-form')");
+a=replace(a,'<h2>点击朗读</h2>','<h2>免费朗读与跟读</h2>');
+a=replace(a,'使用设备或浏览器提供的语音；支持情况因设备而异。','免费使用设备或浏览器提供的声音，优先选择可用的自然声音。它不是 ChatGPT 语音，也不保证真人情绪。声音质量因设备而异。');
+a=replace(a,"else if(a==='course-continue')await courseUI.go();","else if(a==='guided-start')await startCourseStep();\n else if(a==='guided-placement')await courseUI.openPlacement();\n else if(a==='guided-review'){startReviewTimer();await startSession('review',Math.min(queues(state,words,index.order).due.length,state.config.reviewTarget));}\n else if(a==='speech-replay'){if(lastSpoken)speak(lastSpoken.text,lastSpoken.lang);}\n else if(a==='speech-slower'){state.config.readingMode='follow';save({type:'config',config:{readingMode:'follow'}});if(lastSpoken)speak(lastSpoken.text,lastSpoken.lang);}\n else if(a==='course-continue')await startCourseStep();");
+a=replace(a,"navigate,speak,clockHTML:","navigate,speak,nextLesson:startCourseStep,clockHTML:");
+a=replace(a,"const originalRenderToday=",`const guidedHome=createGuidedHome({main,esc,title,page:()=>page,state:()=>state,words:()=>words,order:()=>index.order,courseBank:()=>courseUI.load(),clockHTML:()=>timer?\`<div class="block-clock"><div><span id="block-clock">\${esc(blocks[timer.block].title)}</span><strong id="study-clock">\${clockString(dayLog(state).seconds)}</strong></div><button class="button" data-action="pause">暂停计时</button></div>\`:''});\nconst originalRenderToday=`);
+a=replace(a,"async function boot(){",`function startReviewTimer(){if(timer)stopTimer();blocks=planFor(state,dayKey()).blocks;timer={block:0,seconds:0,goal:blocks[0].minutes*60,day:dayKey(),notified:false};timerTickAt=Date.now();}\nasync function startCourseStep(){const bank=await courseUI.load(),route=guidedRoute(state,bank);if(route.complete){stopTimer();await navigate('course');return;}const n={vocabulary:1,grammar:1,listening:2,reading:3,speaking:4,writing:5}[route.next.id];if(!timer||timer.block!==n){stopTimer();blocks=planFor(state,dayKey()).blocks;timer={block:n,seconds:0,goal:blocks[n].minutes*60,day:dayKey(),notified:false};timerTickAt=Date.now();}await courseUI.go(route.next.id);}\nfunction renderMore(){main.innerHTML=title('TOOLS WHEN YOU NEED THEM','更多工具','当前课之外，需要时再打开。')+\`<div class="guided-tool-grid"><section class="panel"><h2>完整词库</h2><p>查词、查看例句、搭配和来源，作为当前课的补充。</p><button class="button" data-action="nav" data-target="library">打开词库</button></section><section class="panel"><h2>雅思专项</h2><p>有基础后，再做考试题型、限时练习与专题训练。</p><button class="button" data-action="nav" data-target="practice">打开专项练习</button></section><section class="panel"><h2>学习与朗读设置</h2><p>调整四小时计划、试听免费声音、设置语速及管理云端备份。</p><button class="button" data-action="nav" data-target="settings">打开设置</button></section></div><section class="panel section-gap"><h2>不确定学什么？</h2><p>回到“今日学习”，点击当前课的继续按钮即可。</p><button class="button primary" data-action="nav" data-target="today">返回今日学习 →</button></section>\`;}\nasync function boot(){`);
+a=a.replaceAll('cihang-cloud-v6','cihang-cloud-v7');
+write('public/app.js',a);
+
+let c=read('public/course-ui.js');
+c="import {guidedRoute,lessonSteps} from './guided-learning.js';\n"+c;
+c=replace(c,"'分级学习路线','A1–C2 课程 · 雅思专项并行 · 进度随账号跨设备同步'","'我的课程','先完成当前课，再逐步进入下一课；进度随账号同步。'");
+c=replace(c,"+navLevels()+'<div id=\"course-body\"></div>'","+'<details class=\"course-all-levels\"><summary>查看全部 A1–C2 等级与材料</summary>'+navLevels()+'</details><div id=\"course-body\"></div>'");
+c=replace(c,"function renderLevel(){const l=",`function renderLevel(){const route=guidedRoute(state(),bank);const guide=\`<section class="panel guided-course-start"><span class="badge">当前应该学习</span><h2>\${esc(route.level)} · \${esc(route.unit?.title??'当前课')}</h2><p>第 \${route.steps.findIndex(x=>x.id===route.next.id)+1} / 6 步：\${esc(route.next.label)}。\${esc(route.next.how)}</p>\${btn(route.complete?'回顾课程':'继续当前课 →','guided-next','','primary')}</section>\`;const l=`);
+c=replace(c,"$('#course-body').innerHTML=`<section class=\"course-intro panel\">","$('#course-body').innerHTML=guide+`<section class=\"course-intro panel\">");
+c=replace(c,"${btn('48 题起点定位','placement','','primary')}${btn('进入雅思专项','ielts')}","${btn('可选：定位学习起点','placement')}");
+c=replace(c,"${skillSummary()}<div class=\"course-unit-grid\">","<details class=\"course-detail-progress\"><summary>查看各项累计进度</summary>${skillSummary()}</details><div class=\"course-unit-grid\">");
+c=replace(c,"${historyHtml()}<section class=\"panel section-gap\">","<details class=\"panel section-gap\"><summary>查看测验记录与起点结果</summary>${historyHtml()}<section class=\"section-gap\">");
+c=replace(c,"${btn('打开完整词库','library')}</section>`;}","${btn('打开完整词库','library')}</section></details>`;}");
+c=replace(c,"function tabs(){return",`function stepGuide(){const steps=lessonSteps(state(),unitId),current=steps.find(x=>x.id===skill);return \`<div class="lesson-direction"><strong>第 \${steps.findIndex(x=>x.id===skill)+1} / 6 步 · \${esc(current?.label??'学习')}</strong><p>\${esc(current?.how??'')}</p><span>本课已完成 \${steps.filter(x=>x.done).length} / 6 步</span></div>\`;}\n function tabs(){return`);
+c=replace(c,"btn(label,'skill',","btn((lessonSteps(state(),unitId).find(x=>x.id===id)?.done?'✓ ':'')+label,'skill',");
+c=replace(c,"${tabs()}<div id=\"course-section\">","${stepGuide()}${tabs()}<div id=\"course-section\">");
+c=replace(c,"${btn('开始本项测验','test'","${btn(Object.keys(d.answers??{}).length?'继续未完成测验':'学完后，做本项测验','test'");
+c=replace(c,"<div class=\"actions\">${btn('重新学习与重测','retry')}","<div class=\"actions\">${!e.assisted&&e.correct/e.total>=.8?btn('继续下一步 →','guided-next','','primary'):''}${btn('重新学习与重测','retry')}");
+c=replace(c,"本次表达任务与自检已记录到账号云端。请继续完成其他项目。</p>'","本次表达任务与自检已记录，正在同步。下一步会按课程顺序推荐。</p>'+btn('继续下一步 →','guided-next','','primary')");
+const goStart=c.indexOf(' async function go(nextSkill){'),goEnd=c.indexOf(' function busy(){',goStart);
+if(goStart<0||goEnd<0)throw Error('Course go missing');
+c=c.slice(0,goStart)+" async function go(nextSkill){await load();saveDraft();const recommended=guidedRoute(state(),bank);selectedLevel=recommended.level;unitId=recommended.unitId;skill=nextSkill??recommended.next.id;placement=false;await ctx.navigate('course');}\n async function openPlacement(){await load();if(busy()){toast('请先完成录音上传。');return;}saveDraft();placement=true;placementLevel=0;unitId=null;await ctx.navigate('course');}\n"+c.slice(goEnd);
+c=replace(c,"['level','unit','skill','back','placement','ielts','library','history','placement-next'","['guided-next','level','unit','skill','back','placement','ielts','library','history','placement-next'");
+c=replace(c," if(a==='level'){"," if(a==='guided-next'){saveDraft();await ctx.nextLesson();}\n else if(a==='level'){");
+c=replace(c,"return {render,go,beforeNavigate","return {render,go,load,openPlacement,beforeNavigate");
+write('public/course-ui.js',c);
+
+let engine=read('public/engine.js');
+engine=replace(engine,"minutes:240,rate:0.9","minutes:240,readingMode:'normal',rate:1");
+engine=replace(engine,"if(['cefr','ielts'].includes(c.learningTrack))","if(['normal','follow'].includes(c.readingMode))out.config.readingMode=c.readingMode;\n if(['cefr','ielts'].includes(c.learningTrack))");
+write('public/engine.js',engine);
+let shell=read('app/shell.html');
+const navStart=shell.indexOf('    <nav id="nav"'),navEnd=shell.indexOf('    </nav>',navStart)+12;
+shell=shell.slice(0,navStart)+`    <nav id="nav" aria-label="主导航">
+      <a href="#today" data-page="today"><span aria-hidden="true">◷</span> 今日学习</a>
+      <a href="#course" data-page="course"><span aria-hidden="true">↗</span> 我的课程</a>
+      <a href="#progress" data-page="progress"><span aria-hidden="true">▥</span> 学习记录</a>
+      <a href="#more" data-page="more"><span aria-hidden="true">☷</span> 更多工具</a>
+    </nav>`+shell.slice(navEnd);
+shell=replace(shell,'正在打开你的 12,000 词学习库…','正在读取你的当前课程…');
+shell=replace(shell,'12,000 个去重词条<br>点一下，听见英语。','一课一课，循序渐进。<br>进度跟随你的账号。');
+shell=replace(shell,'<button data-action="stop" class="button quiet" aria-label="停止朗读">','<button data-action="speech-replay" class="button quiet" aria-label="再听一遍">再听 ↻</button><button data-action="speech-slower" class="button quiet" aria-label="慢速跟读">慢速</button><button data-action="stop" class="button quiet" aria-label="停止朗读">');
+write('app/shell.html',shell);
+write('app/vocabulary-html.ts','export const vocabularyHtml = '+JSON.stringify(shell)+';\n');
+let sw=read('public/sw.js').replaceAll('cihang-cloud-v6','cihang-cloud-v7');
+sw=replace(sw,"'./app.js',","'./app.js','./guided-home.js','./guided-learning.js','./voice-choice.js',");
+sw=replace(sw,'app\\.js|','app\\.js|guided-home\\.js|guided-learning\\.js|voice-choice\\.js|');
+write('public/sw.js',sw);
+console.log('Integrated guided lessons, simplified navigation and free voice controls.');

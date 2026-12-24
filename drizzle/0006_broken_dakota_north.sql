@@ -1,0 +1,1 @@
+CREATE INDEX `wordbook_quiz_drafts_activity_idx` ON `wordbook_quiz_drafts` (`user_id`,`activity_time`);
